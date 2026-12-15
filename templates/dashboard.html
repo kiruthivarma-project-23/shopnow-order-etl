@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>ShopNow Dashboard</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#edf3f0;color:#18362c;font:16px system-ui,sans-serif}
+main{width:min(1050px,calc(100% - 32px));margin:5vh auto} header{padding:20px 24px;background:#173b34;color:white;border-radius:16px;display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+h1{margin:0;letter-spacing:-.04em} h2{margin:0 0 16px;font-size:1.15rem} p{margin:8px 0 0;color:#496357}
+header p,header a{color:#d5eee2} .header-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center} header .download{display:inline-block;padding:9px 13px;border-radius:8px;background:#d5eee2;color:#173b34;text-decoration:none} a{color:#1f624a;text-underline-offset:4px;font-weight:650} .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0 16px}
+.card,section{background:white;border:1px solid #cdded6;border-radius:14px;padding:20px} .card strong{display:block;font-size:1.55rem;margin-top:8px}
+section{margin:16px 0} ul{list-style:none;padding:0;margin:0} li{display:grid;grid-template-columns:minmax(0,190px) 1fr 3ch;align-items:center;gap:12px;margin:12px 0}
+meter{width:100%;height:20px;accent-color:#1f624a} .scroll{overflow:auto} table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}
+th,td{padding:12px;border-bottom:1px solid #dae7e0} th{color:#496357;font-size:.85rem} .amount{text-align:right}
+
+.chart-row{display:grid;grid-template-columns:6rem minmax(0,1fr) minmax(0,1fr);gap:16px;padding:9px 0;border-bottom:1px solid #dae7e0}
+.chart-row span{display:block} .chart-track{height:7px;background:#edf3f0;border-radius:8px;margin-top:5px}
+.bar{height:100%;background:#218268;border-radius:8px} .profit{background:#316ac5} .loss{background:#b65337}
+.event-feed{margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:#19342f;color:#e8f4ed;border-radius:8px;padding:14px;max-height:280px;overflow:auto}
+@media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)} li{grid-template-columns:minmax(0,125px) 1fr 3ch}}
+</style>
+</head>
+<body><main id="dashboard">
+<header><div><h1>ShopNow Dashboard</h1><p>{{ report.today }} IST · Excel analytics refresh every 30 seconds</p></div><nav class="header-actions" aria-label="Dashboard actions">
+{% if report.state == "ready" %}<a class="download" href="{{ url_for('download_report') }}">Download Excel report</a>{% endif %}
+<a href="/">Place an order</a>
+</nav></header>
+{% if report.state == "waiting" %}
+<section><h2>Waiting for the Excel report</h2><p>Place an order and wait for Airflow to finish loading the workbook. The dashboard will refresh automatically.</p></section>
+{% elif report.state == "unavailable" %}
+<section><h2>Excel report temporarily unavailable</h2><p>The dashboard will try again in 30 seconds.</p></section>
+{% else %}
+<div class="cards">
+<div class="card">Total orders<strong>{{ report.order_count }}</strong></div>
+<div class="card">Paid orders today<strong>{{ report.paid_today }}</strong></div>
+<div class="card">Customers today<strong>{{ report.customers_today }}</strong></div>
+<div class="card">Estimated gross profit today<strong>&#8377;{{ "{:,.2f}".format(report.profit_today) }}</strong></div>
+<div class="card">Refunds today<strong>&#8377;{{ "{:,.2f}".format(report.refund_today) }}</strong></div>
+<div class="card">Net revenue today<strong>₹{{ "{:,.2f}".format(report.revenue_today) }}</strong></div>
+</div>
+<section>
+<h2>Net sales and estimated gross profit</h2>
+<p>Last seven days in IST. Gross profit uses assumed product costs and excludes other expenses.</p>
+<div class="chart-row"><strong>Date</strong><strong>Net sales</strong><strong>Gross profit</strong></div>
+{% for date, revenue, profit, revenue_width, profit_width in report.trend %}
+<div class="chart-row"><span>{{ date[5:] }}</span>
+<div><span>&#8377;{{ "{:,.2f}".format(revenue) }}</span><div class="chart-track" aria-hidden="true"><div class="bar" style="width:{{ revenue_width }}%"></div></div></div>
+<div><span>&#8377;{{ "{:,.2f}".format(profit) }}</span><div class="chart-track" aria-hidden="true"><div class="bar {{ 'loss' if profit < 0 else 'profit' }}" style="width:{{ profit_width }}%"></div></div></div>
+</div>
+{% endfor %}
+</section>
+<section>
+<h2>Refunded customers</h2>
+{% if report.refunded %}
+<div class="scroll"><table>
+<thead><tr><th>Customer</th><th>Phone</th><th>Location</th><th>Order ID</th><th>Product</th><th>Quantity</th><th>Paid at (IST)</th><th class="amount">Amount paid</th><th class="amount">Demo refund</th><th class="amount">Net paid</th></tr></thead>
+<tbody>{% for row in report.refunded %}<tr>
+<td>{{ row[1] }}</td><td>{{ row[2] }}</td><td>{{ row[3] }}</td><td>{{ row[0] }}</td><td>{{ row[5] }}</td><td>{{ row[7] }}</td><td>{{ row[13] }} {{ row[14] }}</td>
+<td class="amount">&#8377;{{ "{:,.2f}".format(row[9]) }}</td><td class="amount">&#8377;{{ "{:,.2f}".format(row[15]) }}</td><td class="amount">&#8377;{{ "{:,.2f}".format(row[9] - row[15]) }}</td>
+</tr>{% endfor %}</tbody></table></div>
+{% else %}<p>No demo refunds in the workbook yet.</p>{% endif %}
+</section>
+<section>
+<h2>Top products today by units sold</h2>
+{% if report.products %}<ul>{% for name, count, width in report.products %}
+<li><span>{{ name }}</span><meter min="0" max="100" value="{{ width }}" aria-label="{{ name }}: {{ count }} units"></meter><strong>{{ count }}</strong></li>
+{% endfor %}</ul>{% else %}<p>No paid orders for today yet.</p>{% endif %}
+</section>
+<section>
+<h2>Recent paid orders</h2>
+{% if report.recent %}<div class="scroll"><table>
+<thead><tr><th>Order ID</th><th>Product</th><th>Location</th><th>Paid at (IST)</th><th class="amount">Amount paid</th><th class="amount">Demo refund</th></tr></thead>
+<tbody>{% for row in report.recent %}<tr><td>{{ row[0] }}</td><td>{{ row[5] }}</td><td>{{ row[3] }}</td><td>{{ row[13] }} {{ row[14] }}</td><td class="amount">₹{{ "{:,.2f}".format(row[9]) }}</td><td class="amount">&#8377;{{ "{:,.2f}".format(report.refunds[row[0]]) }}</td></tr>{% endfor %}</tbody>
+</table></div>{% else %}<p>No paid orders in the workbook yet.</p>{% endif %}
+</section>
+{% endif %}
+<section>
+<h2>Kafka checkout events</h2>
+<p>Latest published checkout submissions in Kafka offset order. Refreshes every 5 seconds.</p>
+<pre class="event-feed" id="kafka-events">Loading Kafka events...</pre>
+</section>
+</main>
+<script>
+const feed = document.getElementById("kafka-events");
+async function refreshEvents() {
+    try {
+        const response = await fetch("/dashboard/kafka-events", {cache: "no-store"});
+        if (!response.ok) throw new Error("Event request failed");
+        const report = await response.json();
+        feed.textContent = report.state === "unavailable"
+            ? "Kafka preview unavailable. Retrying..."
+            : report.events.map(event => [
+                event.time + " IST", event.action, event.order_id,
+                "partition " + event.partition, "offset " + event.offset
+            ].join(" | ")).join("\n") || "Waiting for the first checkout event.";
+    } catch {
+        feed.textContent = "Kafka preview unavailable. Retrying...";
+    } finally {
+        setTimeout(refreshEvents, 5000);
+    }
+}
+refreshEvents();
+setTimeout(() => window.location.reload(), 30000);
+</script>
+</body>
+</html>

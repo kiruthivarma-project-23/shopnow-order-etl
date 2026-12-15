@@ -1,0 +1,64 @@
+name: order-excel-demo
+services:
+  kafka:
+    image: apache/kafka:3.9.2
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--list"]
+      interval: 5s
+      timeout: 8s
+      retries: 24
+  kafka-init:
+    image: apache/kafka:3.9.2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
+    command: ["--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "shopnow.excel.orders.v1", "--partitions", "1", "--replication-factor", "1"]
+  ui:
+    build: .
+    command: ["python", "-m", "flask", "--app", "app", "run", "--host=0.0.0.0", "--port=8000"]
+    environment:
+      PYTHONPATH: /opt/order-etl
+    working_dir: /opt/order-etl
+    volumes:
+      - .:/opt/order-etl:ro
+    ports:
+      - "127.0.0.1:8005:8000"
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+  airflow:
+    build: .
+    command: ["standalone"]
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/order-etl/dags
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+      PYTHONPATH: /opt/order-etl
+      ORDER_OUTPUT_PATH: /opt/order-etl/output/orders.xlsx
+    volumes:
+      - airflow-data:/opt/airflow
+      - .:/opt/order-etl:ro
+      - ./output:/opt/order-etl/output
+    ports:
+      - "127.0.0.1:8085:8080"
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+volumes:
+  kafka-data:
+  airflow-data:

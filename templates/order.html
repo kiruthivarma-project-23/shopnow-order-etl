@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShopNow Order Entry</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#edf3f0;color:#18362c;font:16px system-ui,sans-serif}
+main{max-width:680px;margin:6vh auto;padding:32px;background:white;border:1px solid #cdded6;border-radius:18px}
+h1{margin:0 0 8px;letter-spacing:-.04em} form{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+label{display:grid;gap:6px;font-weight:600} input,select,button{font:inherit;padding:10px;border-radius:8px}
+input,select{min-width:0;width:100%;border:1px solid #8fa99d;background:#fafcfb;color:#18362c}
+.intro{margin:0 0 22px;color:#496357} fieldset{margin:0;padding:0;border:0} legend{margin-bottom:8px;font-weight:600}
+.catalogue{display:grid;grid-template-columns:repeat(2,1fr);gap:8px} .product{display:flex;gap:8px;align-items:flex-start;padding:12px;border:1px solid #cdded6;border-radius:8px} .product:has(input:checked){border-color:#1f624a;background:#edf7f1} .product input{width:auto;accent-color:#1f624a} .product small{display:block;margin-top:4px}
+.wide,button{grid-column:1/-1} small{font-weight:400} button{background:#1f624a;color:white;border:0;cursor:pointer}
+.dashboard-link{display:inline-block;color:#1f624a;margin-bottom:16px;text-underline-offset:4px}
+.status{background:#e2f3e8;padding:12px;border-radius:8px;overflow-wrap:anywhere}
+.error{background:#ffede9;color:#8a2520;padding:12px;border-radius:8px}
+@media(max-width:570px){main{margin:12px;padding:20px} form{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<h1>ShopNow</h1>
+<p class="intro">Choose a product and complete a demo checkout.</p>
+<a class="dashboard-link" href="/dashboard">View dashboard</a>
+{% if success %}<p class="status" role="status">{{ success }} Airflow checks for new orders every five minutes.</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form method="post">
+<input type="hidden" name="order_id" value="{{ order_id }}">
+<label>Customer name<input name="name" required maxlength="100" value="{{ fields.get('name','') }}"></label>
+<label>Phone number<input name="phone" type="tel" required maxlength="32" value="{{ fields.get('phone','') }}"></label>
+<label class="wide">Location<input name="location" required maxlength="140" value="{{ fields.get('location','') }}"></label>
+<fieldset class="wide">
+<legend>Choose a product</legend>
+<div class="catalogue">
+{% for sku, (name, category, price) in products.items() %}
+<label class="product">
+<input type="radio" name="sku" value="{{ sku }}" required {% if fields.get('sku') == sku %}checked{% endif %}>
+<span>{{ name }}<small>{{ category }} · ₹{{ price }} / unit</small></span>
+</label>
+{% endfor %}
+</div>
+</fieldset>
+<label>Quantity<input name="quantity" type="number" min="1" max="99" step="1" required value="{{ fields.get('quantity','1') }}"></label>
+<label>Amount paid (₹)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required value="{{ fields.get('amount','') }}"></label>
+<button type="submit">Pay &amp; place order (demo)</button>
+</form>
+</main></body></html>
